@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+mcpb/server/
+mcpb/LICENSE
+*.mcpb
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+reports/
+.stryker-tmp/

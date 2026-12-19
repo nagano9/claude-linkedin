@@ -1,0 +1,330 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Changed
+
+- The README and the guides are shorter, with each detail in one place. The README's troubleshooting table now
+  lists only the problems no error message can explain: the connector's messages say how to fix what they report.
+- A mistyped command or option, such as `lgoin` or `login --nobrowser`, is now reported in one line that suggests
+  what you probably meant, instead of above the whole help text, which pushed the error off the screen.
+- When `npm run setup` finds a Node.js older than 24, it now says where to get a newer one.
+
+### Fixed
+
+- Without the LinkedIn app's Client ID and Client Secret configured, `status` and `linkedin_auth_status` said to
+  sign in, which could only fail. They now say to set the credentials first, and the message names the Claude
+  Desktop extension's settings for them as well as the environment variables.
+
+- A remote server turned away browser-based MCP clients, such as the MCP Inspector, when they signed in with a
+  client secret: the browser checks first whether it may send the secret to `/token`, and the server didn't answer
+  that check, so the browser never sent the request and connecting failed after LinkedIn's sign-in.
+- A link preview title longer than 200 characters, or description longer than 300, could be cut in the middle of
+  an emoji, which then showed as � at the end of the card on LinkedIn. It is now shortened by whole characters.
+- When LinkedIn refused a sign-in without describing why, the message repeated LinkedIn's raw answer after the
+  error, as in `invalid_grant: {"error":"invalid_grant"}`. It now gives the error alone, and a rejected Client ID or
+  Client Secret is still explained.
+- A remote server didn't log `mcp_error` for MCP requests it refused for an unsupported protocol version, or for an
+  `Accept` header without `text/event-stream`, although the Monitoring table in the deployment guide lists them.
+  They showed only as an `http_request` with status 400 or 406.
+- Editing or deleting a post given by a link with an activity ID (`urn:li:activity:…`) blamed that ID for any refusal
+  from LinkedIn. When LinkedIn had rejected an expired or revoked sign-in, Claude was told to find the post's embed
+  code instead of the connector signing you in again; a rate limit or an outdated API version was reported the same
+  way. The sign-in now starts again, and the rate limit and API version are reported as such.
+- Reloading LinkedIn's "connected" page while the sign-in was still finishing could report the sign-in as failed,
+  in the browser and to Claude, although it had worked. Both now show its actual outcome.
+- A remote server whose LinkedIn app doesn't have the OpenID Connect product counted every connection's `/mcp`
+  requests against one shared `RATE_LIMIT_MCP`, so one busy user could get everyone else turned away with `429`.
+  Without a member ID, each connection now has its own limit.
+
+### Security
+
+- Images, documents, link previews and client metadata documents are no longer fetched from IPv4-translated IPv6
+  addresses (`::ffff:0:a.b.c.d`) or the rest of the reserved `::/8` block, which a network translating IPv6 to IPv4
+  could route to a private or loopback address.
+- The Docker image now runs Node.js 24.22.1, a security release with fixes to TLS certificate checks, HTTP, DNS and
+  brotli decompression, and newer OpenSSL and root certificates. The image had Node.js 24.22.0.
+
+## [0.4.0] - 2026-10-24
+
+### Changed
+
+- The README is shorter and starts with a three-step quick start for Claude Desktop, Claude Code and Claude on
+  the web. Details moved to the guides: what the connector does with files and connections to the
+  [usage guide](docs/usage.md), how remote sign-in and rate limits work to the
+  [deployment guide](docs/deployment.md), and development and releasing to [docs/development.md](docs/development.md).
+- To post, comment or react as a Page, you can give Claude the address of the Page's admin view
+  (`linkedin.com/company/<ID>/admin/`). A Page given by name now gets an explanation of where to find its ID.
+- Messages about a setting name it as the Claude Desktop extension's settings show it, as well as by its
+  environment variable, e.g. "Post as LinkedIn Pages" (`LINKEDIN_PAGES`).
+- Searching your connections matches the start of words: "ING" finds ING Bank but no longer Boeing or Digital
+  Marketing Agency, "EY" no longer finds Disney, and "Ann" finds Ann and Annette but not Joanna.
+- A post or comment that is too long now says how long it is and how many characters to cut, e.g. "The post text is
+  3214 characters long; LinkedIn allows 3000. Shorten it by at least 214 characters." Before, it only said the
+  text was too long, and Claude, which can't count characters reliably, had to guess how much to shorten it.
+- Checking a post warns when its text has a link but the post has no link preview: LinkedIn shows no preview card
+  for a link in the text of a post published by an app, so Claude can offer to add one before you approve.
+- Commenting on and reacting to a post give back the post's address on linkedin.com, so Claude can link you to it.
+
+### Fixed
+
+- A link preview's title and description showed most named HTML entities as written: a page whose title tag reads
+  `We launched 2.0 &mdash; finally` got a card with `&mdash;` in it on LinkedIn. Entities for punctuation, symbols
+  and accented letters (`&rsquo;`, `&hellip;`, `&eacute;` and the like) now become the characters they stand for.
+- A link to a page in an encoding other than UTF-8, as older sites use (ISO-8859-2, Windows-1252, Shift_JIS), got a
+  garbled preview title and description. The connector now reads the page in the encoding it names.
+- When LinkedIn rejected the token in `LINKEDIN_ACCESS_TOKEN`, the connector suggested signing in again, which
+  stored a token it then ignored, so every call kept failing. It now says to replace `LINKEDIN_ACCESS_TOKEN`, or to
+  remove it to sign in through the browser, and `linkedin_login` says the same instead of signing in.
+- After a sign-in failed, for example because the LinkedIn app lacks the product a setting needs, the next tool
+  call gave the reason twice.
+- `npm run setup` signed in with the `LINKEDIN_REDIRECT_URI` and `LINKEDIN_FILE_DIRS` set in your terminal, but
+  didn't register them with Claude Code. Signing in again from Claude Code then used port 8723 after all, and the
+  folders you had allowed weren't. Setup now registers both, also takes them as `--redirect-uri` and `--file-dirs`,
+  and refuses a redirect URL the connector can't listen on before registering anything.
+- When you weren't signed in, Claude could suggest running `claude-linkedin-connector login` in a terminal. The
+  Claude Desktop extension and `npm run setup` don't install that command, and it needs your LinkedIn app
+  credentials in the terminal too. Claude now offers to sign you in itself, and `claude-linkedin-connector status`
+  says how to sign in from the terminal, whichever way you started it.
+- Someone a remote server turns away because they aren't in `LINKEDIN_ALLOWED_MEMBERS` is now told their LinkedIn
+  member ID, which linkedin.com shows nowhere, so whoever runs the server can add it. The README and deployment
+  guide now say that a listed email only matches an account's primary email, once LinkedIn has verified it.
+- When LinkedIn didn't answer a request to publish a post or a comment in time, the connection to it broke, or it
+  failed with HTTP 500, 502 or 504, the connector said to try again, although LinkedIn may have published it, and
+  `linkedin_list_posts` didn't list it: trying again could publish it twice. It now says that the post or comment may
+  have been published, and where to look for it before trying again.
+- A post with emoji got contradictory lengths: the 3,000-character limit counted an emoji as one character, but the
+  message saying how long a post was and how much to cut, and the character count of `linkedin_preview_post`,
+  counted it as two. All of them now count an emoji as one character.
+- An empty link preview title or description, or an empty document title, was published as is, while checking the
+  post said the card would be titled with the site's name. A blank title, description, preview image or alt text now
+  counts as not given, so the page's own title or the file's name is used.
+- A document linked from a cloud drive, such as a Google Drive or Dropbox download link, was titled after the end
+  of the link ("download", "file") on LinkedIn. It is now titled after the file name the download gives.
+- `linkedin_edit_post` ignored arguments it doesn't take, such as a visibility, and reported the post as updated.
+  It now refuses them, as the tools that publish do: LinkedIn only lets apps change a post's text.
+- When LinkedIn shows an error page instead of asking you to approve access, as it does for a redirect URL your
+  LinkedIn app doesn't list or a Client ID it doesn't know, it never sends the browser back to the connector, so
+  Claude only said the sign-in page was open. A sign-in that is still waiting now says to add the exact redirect URL
+  to the app's Auth tab and to check the Client ID, and `claude-linkedin-connector login` says so while it waits.
+- Claude no longer tries to post images or documents you attach in the chat, which it can't pass on to the
+  connector. It asks you to save the file and give its name (Claude Desktop, Claude Code) or for a link (remote
+  server). The usage guide no longer says attachments work.
+- A file outside the folders the connector may read now gets the exact value to set **Folders for local files**
+  (`LINKEDIN_FILE_DIRS`) to. The setting replaces the default folders rather than adding to them, which the
+  message, the docs and the extension's settings now say, so setting it no longer silently stops Downloads,
+  Desktop and Pictures from working.
+- Turning on **Comments and reactions** or **Post as LinkedIn Pages** without LinkedIn's Community Management API
+  made signing in fail with only LinkedIn's terse "not authorized" message (with `&quot;` in it). The error now
+  says which setting to turn off or which product to add to your LinkedIn app. A remote server logs
+  `linkedin_scope_not_authorized` so its operator knows.
+- Commenting, reacting or posting as a Page with a sign-in from before the feature was turned on now starts a new
+  sign-in (Claude Desktop, Claude Code) or asks you to reconnect (remote server), instead of failing with
+  "LinkedIn denied permission".
+- A sign-in that failed no longer hands out its link, which stopped working when it failed.
+- A Page post for connections only is refused before anything is uploaded: a Page's posts are always public.
+  When LinkedIn won't let you act as a Page, the error now says only its super admins and content admins can,
+  instead of telling you to sign in again.
+- Signing in again to switch LinkedIn accounts kept the account signed in to linkedin.com in your browser without
+  a word. Claude now says so and how to switch: sign out of linkedin.com first.
+- When LinkedIn accepts none of the API versions the connector tries, the error no longer only says to set
+  `LINKEDIN_API_VERSION`, which the Claude Desktop extension doesn't offer.
+- Asking to post, comment or react as a LinkedIn Page when posting as Pages isn't turned on now fails with an
+  explanation. Before, the Page was ignored and the post, comment or reaction went out as you. The tools that
+  publish now also refuse other arguments they don't know, such as a mistyped one, instead of ignoring them. That
+  includes the details of an image, document or link: `alt_text` instead of `altText` used to publish the image
+  without its alt text.
+- A malformed request to the page the connector opens on your computer while you sign in to LinkedIn no longer
+  crashes the connector.
+- A link or image URL that redirects to an invalid address, and a `file://` URL that names no file on your computer
+  (such as one on a network share), now get an explanation instead of "Unexpected error".
+- Stack traces from the npm package can be mapped back to the TypeScript source: its source maps now carry the
+  source they point to, which the package doesn't include.
+- A file given by name, such as "photo.jpg", is found in the folders the connector may read files from. In Claude
+  Desktop it was looked for in `/` instead, and the error suggested allowing `/`, which would have let the
+  connector read every file on the computer. If two folders have a file by that name, Claude asks which one you
+  mean. A file outside the folders no longer gets a suggestion to allow your home folder or a folder holding it.
+- If LinkedIn accepted a post without saying which post it created, the error said LinkedIn had rejected it, so
+  Claude could publish it again. It now says the post has probably been published and to check before trying again.
+- Several tool calls made while you weren't signed in (at once, or retries) each opened another browser tab with
+  the same sign-in page. The page now opens once per sign-in.
+- Editing or deleting someone else's post, and commenting on or reacting to a post that won't let you, told you to
+  check your LinkedIn app and sign in again, which can't help. The error now says why else LinkedIn refuses it, and
+  only suggests signing in again when your sign-in lacks the permission the action needs.
+- When LinkedIn stopped accepting your sign-in before it expired (for example after you revoked the app's access
+  on linkedin.com), the connector still said you were signed in, and signing in again needed `force: true`. In
+  Claude Desktop and Claude Code it now forgets the rejected sign-in and opens a new one, as it does when you
+  aren't signed in. A token from `LINKEDIN_ACCESS_TOKEN` is never forgotten: the error says to replace it.
+- Where the sign-in page can't be opened in a browser, such as in WSL or on a server without `xdg-open`, signing in
+  from Claude waited 45 seconds and then said the page was open in your browser. Claude now gives you the link to
+  open right away.
+- Asking about your connections failed when the newest LinkedIn data export in your Downloads, Desktop or Pictures
+  folder had no `Connections.csv`, as when you requested only other data, such as your messages. The connector now
+  reads the newest export that has your connections, and when none has, names the exports it found.
+- An image, document or connections export linked from a site that doesn't support TLS 1.3 failed with a line of
+  OpenSSL error codes. The error now says that the site doesn't support TLS 1.3, which the connector requires.
+
+### Security
+
+- Anyone could stop a remote server, without signing in, by sending its sign-in endpoints a crafted compressed
+  request body: body-parser 2.3.0, which reads request bodies, could fail on one with an uncaught exception
+  ([GHSA-27r3-jxmh-p828](https://github.com/advisories/GHSA-27r3-jxmh-p828)). The server now uses body-parser 2.4.0,
+  and its sign-in endpoints refuse compressed bodies, which browsers and OAuth clients don't send.
+- A remote server's `tool_call` log entries no longer include the error message, which could quote what was passed
+  to the tool, such as an image URL whose query string holds a signature. They now name the kind of error, with
+  LinkedIn's HTTP status and error code when LinkedIn refused the call.
+- `linkedin_read_connections` told Claude it never reaches beyond LinkedIn, but it downloads the export when given a
+  link to it. It now says it does (MCP's open-world hint), as `linkedin_preview_post` does, so Claude apps can
+  treat it like the other tools that fetch links.
+
+## [0.3.0] - 2026-10-18
+
+### Added
+
+- The connector is published to npm: `npm install -g claude-linkedin-connector` installs the
+  `claude-linkedin-connector` command without cloning the repository.
+- Signing in no longer needs a round trip through the chat. In Claude Desktop and Claude Code the connector opens
+  LinkedIn's sign-in page in your browser and notices when you've approved, so you don't have to tell Claude
+  you're done. Asking for something that needs LinkedIn before signing in starts the sign-in too. If the page
+  can't be opened, for example over SSH, Claude gives you the link as before.
+- `linkedin_read_connections` reads the zip archive LinkedIn emails you, so there's nothing to unzip. In local
+  mode it also finds the newest export in your Downloads, Desktop and Pictures folders by itself, so "who do I
+  know at Acme?" works without a file path.
+- Comments, reactions and Page posting are now switched on with yes/no settings instead of LinkedIn scope names:
+  **Comments and reactions** and **Post as LinkedIn Pages** in the Claude Desktop extension, `--comments` and
+  `--pages` for `npm run setup`, or `LINKEDIN_COMMENTS=true` and `LINKEDIN_PAGES=true`. `LINKEDIN_SCOPES` still
+  works. If you had added scopes in the extension's old **Scopes** setting, tick the matching boxes instead.
+
+- `linkedin_list_posts` (local mode) lists the last 100 posts published from Claude on this computer, with their
+  text. LinkedIn doesn't let apps read your posts, so until now a post from an earlier conversation could only
+  be edited or deleted with a link you had kept, and fixing a typo meant pasting the whole text back. Now "fix
+  the typo in my post about the launch" works in any conversation. The posts are kept in `posts.json` next to the
+  sign-in token; delete it to make the connector forget them.
+- `linkedin_preview_post` checks a post without publishing it, and Claude uses it before asking for your
+  approval: it loads the images or document, so a wrong path or format shows up before you approve rather than
+  after, shows the link preview card a link will get, and warns when the card would have no title or image, or
+  when the text has Markdown or `@mentions` that LinkedIn would show literally.
+- Each release publishes a Docker image of the remote server for amd64 and arm64 at
+  `ghcr.io/adamw7/claude-linkedin-connector`, with an SBOM and build provenance. The image has a health check,
+  runs as the unprivileged user 1000 (so Kubernetes' `runAsNonRoot` accepts it) and works with a read-only root
+  file system.
+- A [deployment guide](docs/deployment.md) for the remote server: a production checklist, a Docker Compose setup
+  with automatic HTTPS in `deploy/`, a Kubernetes example, secret rotation, the log events and what to alert on.
+- `SERVER_SECRET_PREVIOUS` rotates `SERVER_SECRET` without disconnecting anyone: tokens and client registrations
+  issued with the previous secret keep working while it is set.
+- `LINKEDIN_CLIENT_SECRET_FILE`, `SERVER_SECRET_FILE` and `SERVER_SECRET_PREVIOUS_FILE` read those secrets from a
+  file, as Docker and Kubernetes secrets are mounted.
+- Every remote server response carries an `X-Request-Id` (the proxy's, if it sends one), which is also logged
+  with the request, its tool calls and server errors.
+- [`SECURITY.md`](SECURITY.md) explains how to report vulnerabilities privately.
+
+### Changed
+
+- When an image or document isn't a format LinkedIn accepts, the error says what it is and what to do: convert
+  an iPhone HEIC photo, a WebP, AVIF, TIFF, BMP or SVG image to JPEG or PNG; export a Keynote, Pages, Numbers,
+  OpenDocument or Excel file as PDF; extract the file from a zip archive; attach a PDF as the document rather
+  than an image (and vice versa). Videos are named as such, and a link that leads to a web page rather than the
+  file (such as a cloud drive share link) is explained instead of reported as "not a JPEG, PNG or GIF image".
+  A long path in these errors keeps its file name instead of being cut off before it.
+- The remote server refuses to start without `SERVER_SECRET` unless `PUBLIC_URL` is localhost. The random secret
+  it used instead changed with every restart and differed between replicas, so connections broke seemingly at
+  random.
+- Document posts are titled after the file name without its extension ("Q3 results", not "Q3 results.pdf")
+  unless a title is given.
+- The CLI refuses options a command doesn't take instead of ignoring them, and `status` exits with 1 when the
+  sign-in predates scopes added to `LINKEDIN_SCOPES`.
+
+### Fixed
+
+- A post with a large document, or one LinkedIn was slow to process, could still be published after Claude had
+  stopped waiting and reported a failure, so asking again posted it twice. The connector now stops waiting for
+  LinkedIn to process uploads 45 seconds after the post was asked for, and if a post still times out, Claude
+  checks whether it went out (with `linkedin_list_posts` in local mode, otherwise by asking you) before trying
+  again.
+- `/healthz` answers whatever the `Host` header. With `ALLOWED_HOSTS` set, load balancer and Kubernetes health
+  checks, which use the server's IP address, got `403` and took the server out of service.
+- Behind a proxy or load balancer that keeps idle connections longer than 5 seconds (AWS load balancers keep them
+  for 60), some requests failed with `502`: the server closed idle connections after Node.js's default 5 seconds,
+  just as the proxy reused them. It now keeps them for `KEEP_ALIVE_TIMEOUT` seconds, 65 by default.
+- `--help` after a command shows the help instead of running the command: `logout --help` deleted the stored
+  token, and `login --help` started a sign-in.
+- After adding scopes to `LINKEDIN_SCOPES` (e.g. for comments), `linkedin_login` and re-running `npm run setup`
+  sign in again to grant them, instead of reporting that you are already signed in. `linkedin_auth_status`
+  lists them as `missingScopes`.
+- When a browser sign-in fails (for example with a mistyped Client Secret), the tools tell Claude why, instead
+  of only that you aren't signed in, and `invalid_client` errors say which settings to check.
+- `npm run setup` notices options npm kept for itself because `--` was left out (`npm run setup --scope local`
+  set up user scope), explains mistyped options instead of printing a stack trace, and says what to do when
+  signing in fails.
+- On Windows, local files are also read from the Desktop and Pictures folders OneDrive keeps, where
+  screenshots land when OneDrive backs up those folders.
+- Starting the server from a terminal says it is waiting for Claude instead of printing nothing.
+- Editing or deleting a post by an activity URN, which links copied from linkedin.com often contain, explains
+  how to get the post's own URN; the tools also accept the post's embed code.
+- Post URLs of the form `linkedin.com/posts/…-ugcPost-<id>-…` are recognized by the edit, delete,
+  comment and react tools.
+- Media and `Connections.csv` URLs whose file name has a `%` that isn't an escape (e.g. `100%.png`)
+  no longer fail with "URI malformed".
+- `data:` URIs whose media type carries parameters (e.g. `data:text/csv;charset=utf-8;base64,…`) are
+  accepted.
+- Two `linkedin_login` calls at once share one sign-in instead of the second failing with "port already
+  in use".
+- `PUBLIC_URL=http://[::1]:<port>` is accepted for local testing, like `localhost` and `127.0.0.1`.
+
+### Security
+
+- The connector only connects over TLS 1.3 or newer, for LinkedIn and for the links, images and documents it
+  fetches. A website that only supports older TLS versions can no longer be used for link previews or as a
+  source of images and documents. The Docker Compose setup in `deploy/` now accepts TLS 1.3 only too, and the
+  [deployment guide](docs/deployment.md) explains how to do the same with other proxies.
+- In local mode, tools only read local files from `~/Downloads`, `~/Desktop`, `~/Pictures` and the working
+  directory (unless it contains the home directory), or the folders listed in the new `LINKEDIN_FILE_DIRS`.
+  Before, a prompt injection could get Claude to post any PDF, Office document or image on the computer.
+- Fetching link previews and media also refuses the local-use NAT64 prefix `64:ff9b:1::/48`.
+- The `mcpb` CLI used to build and validate releases is a locked dev dependency instead of whatever
+  `npx @anthropic-ai/mcpb@2` resolved to.
+- The remote server only reads request bodies after checking the bearer token (for `/mcp`) or the rate limit
+  (OAuth endpoints, now capped at 64 KB). Before, anyone could make it buffer and parse 30 MB per request
+  without signing in.
+- Link preview parsing runs in linear time. A crafted page (e.g. one huge `<meta …>` tag) could block the
+  server for minutes when someone shared a link to it.
+- `LINKEDIN_ALLOWED_MEMBERS` matches emails only when LinkedIn reports them verified, and is checked on every
+  request, so removing a member cuts off their existing tokens.
+
+## [0.1.0] - 2026-10-17
+
+First release.
+
+### Added
+
+- MCP tools to read your LinkedIn profile, publish posts (text, link previews, 1–20 images, or a
+  PDF/PPT(X)/DOC(X) document), edit a post's text and delete posts.
+- Commenting, reacting and posting as a LinkedIn Page, offered when the Community Management API
+  scopes (`w_member_social_feed`, `w_organization_social`) are configured.
+- Local `stdio` mode for Claude Desktop and Claude Code, with browser sign-in and per-user token
+  storage, plus `login`, `logout` and `status` CLI commands.
+- Remote `http` mode for Claude custom connectors: a stateless OAuth 2.1 authorization server with
+  dynamic client registration, PKCE and LinkedIn tokens encrypted inside the issued access tokens.
+- Claude Desktop extension (`.mcpb`) and a Dockerfile for the remote server.
+- Escaping of LinkedIn's markup characters, link preview generation, content-checked media uploads
+  and automatic fallback when LinkedIn retires an API version.
+- `linkedin_read_connections` reads the `Connections.csv` from LinkedIn's data export (LinkedIn's API doesn't
+  offer connections) and returns your connections newest first, filtered by text, company or connection
+  date and paged. It matches regardless of case and accents ("Lodz" finds "Łódź"), filters by several
+  companies at once, and can count connections per company. It needs no LinkedIn sign-in.
+- `npm run setup` sets the connector up in Claude Code in one command: it builds, registers the server
+  with `claude mcp add` and signs you in to LinkedIn.
+- For the remote server: `LINKEDIN_ALLOWED_MEMBERS` lists the LinkedIn accounts allowed to connect (`*`
+  for anyone; required unless `PUBLIC_URL` is localhost); structured JSON logs on stderr, with an audit
+  entry for every tool call and no tokens, codes or post text; rate limits (`RATE_LIMIT_OAUTH` per client
+  IP, `RATE_LIMIT_MCP` per connected account, `TRUST_PROXY` to see client IPs behind a proxy); and a
+  graceful shutdown that lets in-flight requests finish for up to `SHUTDOWN_TIMEOUT` seconds.
+
+[Unreleased]: https://github.com/adamw7/claude-linkedin-connector/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/adamw7/claude-linkedin-connector/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/adamw7/claude-linkedin-connector/compare/v0.1.0...v0.3.0
+[0.1.0]: https://github.com/adamw7/claude-linkedin-connector/releases/tag/v0.1.0
